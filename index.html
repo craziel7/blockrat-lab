@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>BlockRat Lab — local blk.dat forensics</title>
+  <link rel="icon" type="image/svg+xml" href="assets/blockrat-icon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="scanlines"></div>
+  <div class="bg-grid"></div>
+  <div class="orb orb-a"></div>
+  <div class="orb orb-b"></div>
+
+  <header class="site-header">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"><img src="assets/blockrat-icon.svg" alt="" /></div>
+      <div>
+        <div class="brand-title">BlockRat Lab</div>
+        <div class="brand-subtitle">raw Bitcoin Core blk*.dat forensics · v0.3 · sats</div>
+      </div>
+      <div class="brand-rats" aria-hidden="true">BR ⛓️ 🐀</div>
+    </div>
+    <nav>
+      <a href="#tool">Tool</a>
+      <a href="#blocks">Blocks</a>
+      <a href="#coinbase">Coinbase</a>
+      <a href="#analyst">Analyst</a>
+      <a href="#explosion">Data</a>
+      <a href="#proofs">Proofs</a>
+      <a href="#scripts">Scripts</a>
+      <a href="#limits">Limits</a>
+      <a href="#support">Sats</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <div class="eyebrow">NO API · NO UPLOAD · RAW BLOCK MODE · LOCAL CHAIN FORENSICS</div>
+        <h1><span>blk.dat</span> archaeology.</h1>
+        <p>Browser-only parser for Bitcoin Core block storage files: block records, headers, hashes, transaction counts, coinbase strings, miner/pool tags, OP_RETURN payloads, script profiles, outliers, and corruption boundaries.</p>
+        <div class="hero-actions">
+          <a class="button primary" href="#tool">Start parser</a>
+          <a class="button ghost" href="#limits">Read boundaries</a>
+        </div>
+      </div>
+      <div class="terminal-card" aria-label="terminal preview">
+        <div class="terminal-top"><span></span><span></span><span></span></div>
+        <pre><span class="cmd">$ blockrat --mode local --target blk00000.dat</span>
+[opsec] connect-src: none
+[io]     upload endpoint: absent
+[core]   magic → size → header → tx count
+[analyst] miners → scripts → values → signals → proofs
+[hash]   double-sha256 header locally
+[state]  awaiting raw block file...</pre>
+      </div>
+    </section>
+
+    <section class="warning terminal-warning">
+      <strong>[BOUNDARY]</strong> This tool reads local block files only. It is not a chain explorer and does not query balances, confirmations, or spend status.
+    </section>
+
+    <section class="ticker-strip" aria-label="local security claims">
+      <div><span>LOCAL_ONLY</span> browser memory</div>
+      <div><span>NO_API</span> no explorer calls</div>
+      <div><span>CSP_LOCK</span> connect-src none</div>
+      <div><span>PUBLIC_DATA</span> block storage parser</div>
+    </section>
+
+    <section id="tool" class="panel tool-panel">
+      <div class="panel-head">
+        <div>
+          <h2>Analyzer console</h2>
+          <p>Select a <code>blk*.dat</code> file → parse raw block records → export local report.</p>
+        </div>
+        <div class="status-pill" id="networkStatus">connect-src: none</div>
+      </div>
+
+      <div class="tool-grid">
+        <div class="drop-zone" id="dropZone">
+          <input id="blockFile" type="file" accept=".dat,*/*" />
+          <div class="drop-icon">▦</div>
+          <h3>drop blk*.dat</h3>
+          <p>local buffer · no POST · no storage</p>
+          <button class="button primary" id="chooseFileBtn" type="button">Choose file</button>
+        </div>
+
+        <div class="settings-card glass-card">
+          <div class="file-pill" id="fileMetaPill">No file selected</div>
+          <label>
+            Scan mode <span>v0.3</span>
+            <select id="scanMode">
+              <option value="full" selected>Full parse: headers + tx summaries</option>
+              <option value="headers">Header-only: faster on huge files</option>
+            </select>
+          </label>
+          <label>
+            Max displayed blocks <span>report keeps summary</span>
+            <input id="displayLimit" type="number" min="25" max="2000" step="25" value="500" />
+          </label>
+          <label class="checkbox-row">
+            <input id="deepTx" type="checkbox" checked />
+            <span>Parse transactions for coinbase, OP_RETURN, and script profile</span>
+          </label>
+          <label class="checkbox-row">
+            <input id="proofChecks" type="checkbox" />
+            <span>Heavy proof checks: recompute txids + Merkle roots locally (slower on 128 MB files)</span>
+          </label>
+          <div class="settings-actions">
+            <button class="button primary" id="analyzeBtn" type="button" disabled>Analyze</button>
+            <button class="button ghost" id="downloadReportBtn" type="button" disabled>Export report</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="progress" id="progress" hidden>
+        <div class="spinner"></div>
+        <span id="progressText">Analyzing...</span>
+      </div>
+    </section>
+
+    <section class="results" id="results" hidden>
+      <div class="result-card wide hero-result">
+        <div>
+          <h3>Forensic snapshot</h3>
+          <p class="hint" id="reportNarrative">Waiting for report.</p>
+        </div>
+        <div class="score-ring" id="blockScore">—</div>
+      </div>
+
+      <div class="result-card wide findings-grid" id="findingsCards"></div>
+
+      <div class="result-card wide terminal-block intelligence-grid">
+        <div>
+          <h3>File fingerprint</h3>
+          <p class="hint">Local identity profile for this exact file copy.</p>
+          <div class="kv" id="fileFingerprint"></div>
+        </div>
+        <div>
+          <h3>Network / format probe</h3>
+          <p class="hint">Magic-byte and corruption boundary checks.</p>
+          <div class="kv" id="formatProbe"></div>
+        </div>
+      </div>
+
+
+
+      <div class="result-card wide terminal-block" id="analyst">
+        <h3>Analyst cockpit</h3>
+        <p class="hint">Serious local readout for people inspecting real block files: parse health, continuity, miner/pool tags, and outlier signals.</p>
+        <div class="deep-grid">
+          <div>
+            <h4>Operational readout</h4>
+            <div class="kv" id="analystSummary"></div>
+          </div>
+          <div>
+            <h4>Continuity score</h4>
+            <div class="kv" id="continuityScore"></div>
+          </div>
+          <div>
+            <h4>Block outliers</h4>
+            <div class="kv" id="blockOutliers"></div>
+          </div>
+          <div>
+            <h4>Miner / pool leaders</h4>
+            <ul id="minerLeaderboard"></ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="result-card wide terminal-block" id="explosion">
+        <h3>Data explosion cockpit</h3>
+        <p class="hint">Extra derived data from the same local bytes: era story, signaling, transaction anatomy, values, address samples, and protocol hints.</p>
+        <div class="deep-grid">
+          <div>
+            <h4>Era summary</h4>
+            <div class="kv" id="eraSummary"></div>
+          </div>
+          <div>
+            <h4>Coinbase signals</h4>
+            <div class="kv" id="signalProfile"></div>
+          </div>
+          <div>
+            <h4>What this file tells us</h4>
+            <ul id="storyList"></ul>
+          </div>
+          <div>
+            <h4>Script percentages</h4>
+            <div class="kv" id="scriptPercentages"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="result-card wide terminal-block">
+        <h3>Transaction anatomy</h3>
+        <p class="hint">Transaction-level structure carved from raw bytes. This does not need an explorer or UTXO set.</p>
+        <div class="deep-grid">
+          <div>
+            <h4>Inputs / outputs</h4>
+            <div class="kv" id="txAnatomy"></div>
+          </div>
+          <div>
+            <h4>Version profile</h4>
+            <div class="kv" id="txVersionProfile"></div>
+          </div>
+          <div>
+            <h4>Locktime profile</h4>
+            <div class="kv" id="locktimeProfile"></div>
+          </div>
+          <div>
+            <h4>TX size profile</h4>
+            <div class="kv" id="txSizeProfile"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="result-card wide terminal-block">
+        <h3>Value / address intelligence</h3>
+        <p class="hint">Observed outputs and address samples. These are not balances and do not indicate spend status.</p>
+        <div class="deep-grid">
+          <div>
+            <h4>Value distribution</h4>
+            <div class="kv" id="valueDistribution"></div>
+          </div>
+          <div>
+            <h4>Address profile</h4>
+            <div class="kv" id="addressIntel"></div>
+          </div>
+          <div>
+            <h4>Address samples</h4>
+            <ul id="addressSamples"></ul>
+          </div>
+          <div>
+            <h4>OP_RETURN protocols</h4>
+            <div class="kv" id="opReturnProtocols"></div>
+          </div>
+        </div>
+        <div class="table-wrap subtable"><table id="highValueTable"></table></div>
+      </div>
+
+      <div class="result-card wide terminal-block" id="proofs">
+        <h3>Proof checks</h3>
+        <p class="hint">Header target checks are cheap and always derived. Merkle checks require the heavy proof option because they recompute txids locally.</p>
+        <div class="deep-grid">
+          <div>
+            <h4>Proof profile</h4>
+            <div class="kv" id="proofProfile"></div>
+          </div>
+          <div>
+            <h4>Meaning</h4>
+            <ul>
+              <li>Hash target check: verifies block hash is below target encoded in bits.</li>
+              <li>Merkle check: recomputes txids and compares root with the header.</li>
+              <li>Still not a full-node consensus validation.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="table-wrap subtable"><table id="merkleTable"></table></div>
+      </div>
+
+      <div class="result-card wide terminal-block" id="blocks">
+        <div class="section-headline">
+          <div>
+            <h3>Block offset map</h3>
+            <p class="hint">Green = parsed, amber = unusual, red = truncated/corrupt, purple = suspected non-standard/XOR.</p>
+          </div>
+        </div>
+        <div class="block-map" id="blockMap"></div>
+        <div class="legend" id="blockLegend"></div>
+      </div>
+
+      <div class="result-card wide terminal-block">
+        <h3>Block index</h3>
+        <p class="hint" id="blockTableHint">Parsed block records from the selected file.</p>
+        <div class="table-wrap"><table id="blockTable"></table></div>
+      </div>
+
+      <div class="result-card wide terminal-block selected-block" id="selectedBlockCard" hidden>
+        <div class="section-headline">
+          <div>
+            <h3>Selected block detail</h3>
+            <p class="hint">Header, local hash, transaction summary, coinbase and ASCII traces.</p>
+          </div>
+          <button class="button ghost mini" id="closeBlockBtn" type="button">Close</button>
+        </div>
+        <div class="deep-grid">
+          <div>
+            <h4>Header</h4>
+            <div class="kv" id="selectedHeader"></div>
+          </div>
+          <div>
+            <h4>Transaction summary</h4>
+            <div class="kv" id="selectedTxSummary"></div>
+          </div>
+          <div>
+            <h4>Coinbase</h4>
+            <div class="kv" id="selectedCoinbase"></div>
+          </div>
+          <div>
+            <h4>Integrity</h4>
+            <div class="kv" id="selectedIntegrity"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="result-card wide terminal-block" id="coinbase">
+        <h3>Coinbase intelligence</h3>
+        <p class="hint">Readable coinbase script fragments, BIP34-like heights, and miner/pool tag hints.</p>
+        <div class="table-wrap"><table id="coinbaseTable"></table></div>
+      </div>
+
+
+
+      <div class="result-card wide terminal-block">
+        <h3>OP_RETURN payload lab</h3>
+        <p class="hint">Printable and hex payloads from OP_RETURN outputs. These are public chain artifacts inside the local block file.</p>
+        <div class="table-wrap"><table id="opReturnTable"></table></div>
+      </div>
+
+      <div class="result-card wide terminal-block">
+        <h3>Unknown script samples</h3>
+        <p class="hint">Small sample of outputs that do not match the built-in script classifiers. Useful for improving the parser and spotting non-standard scripts.</p>
+        <div class="table-wrap"><table id="unknownScriptTable"></table></div>
+      </div>
+
+      <div class="result-card wide terminal-block" id="scripts">
+        <h3>Script / output profile</h3>
+        <p class="hint">Aggregated output script types observed inside parsed transactions. Fee calculation is intentionally not attempted.</p>
+        <div class="deep-grid">
+          <div>
+            <h4>Output type counts</h4>
+            <div class="kv" id="scriptProfile"></div>
+          </div>
+          <div>
+            <h4>Value summary</h4>
+            <div class="kv" id="valueSummary"></div>
+          </div>
+          <div>
+            <h4>OP_RETURN / ASCII payloads</h4>
+            <ul id="opReturnList"></ul>
+          </div>
+          <div>
+            <h4>Internal link checks</h4>
+            <div class="kv" id="linkChecks"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="result-card wide terminal-block">
+        <h3>Corruption / limits readout</h3>
+        <p class="hint">Separates what was directly parsed from what requires external chain state.</p>
+        <div class="deep-grid">
+          <div>
+            <h4>Corruption signals</h4>
+            <div class="kv" id="corruptionSignals"></div>
+          </div>
+          <div>
+            <h4>Header statistics</h4>
+            <div class="kv" id="headerStats"></div>
+          </div>
+          <div>
+            <h4>What this proves</h4>
+            <ul id="provesList"></ul>
+          </div>
+          <div>
+            <h4>What it cannot know</h4>
+            <ul id="limitsList"></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="support" class="panel compact-panel terminal-block support-panel">
+      <div class="support-grid">
+        <div>
+          <div class="eyebrow">OPTIONAL_SUPPORT · SATS_ONLY · NO_SERVICE_SALE</div>
+          <h2>Send some sats ⚡</h2>
+          <p>If BlockRat helped you inspect raw block files, you can throw a few sats at the rat. Donations are optional and do not buy recovery, priority support, private analysis, wallet work, guarantees, or any chain/explorer service.</p>
+        </div>
+        <div class="sats-card">
+          <div class="sats-label">Lightning address</div>
+          <code id="satsAddress">tamecoke638@walletofsatoshi.com</code>
+          <button class="button primary" id="copySatsBtn" type="button">Copy address</button>
+          <div class="copy-status" id="copySatsStatus">No uploads. No API. No promises. Sats only.</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="limits" class="panel compact-panel faq">
+      <h2>Forensic boundary</h2>
+      <div class="cards3">
+        <div class="mini-card">
+          <h3>Local evidence</h3>
+          <p>Magic bytes, sizes, block headers, local block hashes, tx counts, scripts and printable payloads can be parsed from the file.</p>
+        </div>
+        <div class="mini-card">
+          <h3>No chain state</h3>
+          <p>Confirmations, spend status, balances, and exact fees need external chain state or a local full node/UTXO set.</p>
+        </div>
+        <div class="mini-card">
+          <h3>No network</h3>
+          <p>The page has no upload endpoint and a strict CSP with <code>connect-src none</code>.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div>BlockRat Lab v0.3 · data-explosion local blk.dat parser · custom rat mark · sats support</div>
+    <div>No upload · No API · No explorer · 🐀</div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
